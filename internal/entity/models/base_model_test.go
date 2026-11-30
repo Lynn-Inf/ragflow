@@ -181,9 +181,10 @@ func TestBuildRequestBodyJSONMode(t *testing.T) {
 }
 
 // IsRequestRejected gates failover: a refused payload (HTTP 4xx other than
-// the transient 408/429) fails identically on any group member, so it must
-// not deactivate one. 5xx and unclassified errors keep the conservative flip
-// behavior.
+// the transient 408/429 and the member-health 401/402/403) fails identically
+// on any group member, so it must not deactivate one. 401/402/403 describe
+// the member itself (credentials, quota, access), so they stay flip-eligible.
+// 5xx and unclassified errors keep the conservative flip behavior.
 func TestIsRequestRejected(t *testing.T) {
 	cases := []struct {
 		name string
@@ -193,7 +194,9 @@ func TestIsRequestRejected(t *testing.T) {
 		{"nil", nil, false},
 		{"plain error", errors.New("connection refused"), false},
 		{"400 bad request", &APIStatusError{Status: http.StatusBadRequest}, true},
-		{"401 unauthorized", &APIStatusError{Status: http.StatusUnauthorized}, true},
+		{"401 unauthorized", &APIStatusError{Status: http.StatusUnauthorized}, false},
+		{"402 payment required", &APIStatusError{Status: http.StatusPaymentRequired}, false},
+		{"403 forbidden", &APIStatusError{Status: http.StatusForbidden}, false},
 		{"413 payload too large", &APIStatusError{Status: http.StatusRequestEntityTooLarge}, true},
 		{"422 unprocessable", &APIStatusError{Status: http.StatusUnprocessableEntity}, true},
 		{"408 request timeout", &APIStatusError{Status: http.StatusRequestTimeout}, false},
